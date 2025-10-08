@@ -20,12 +20,14 @@ import {
   MessagesPlaceholder,
 } from '@langchain/core/prompts';
 import SYSTEM_MESSAGE from '@/constants/systemMessage';
+import { InMemoryCache } from '@langchain/core/caches';
+import { Generation } from '@langchain/core/outputs';
 
 // Trim the messages to manage conversation history
 const trimmer = trimMessages({
   maxTokens: 10,
   strategy: 'last',
-  tokenCounter: (msgs)  => msgs.length,
+  tokenCounter: (msgs) => msgs.length,
   includeSystem: true,
   allowPartial: false,
   startOn: 'human',
@@ -44,26 +46,29 @@ const toolNode = new ToolNode(tools);
 // Connect to the LLM provider with Gemini
 const initialiseModel = () => {
   const model = new ChatGoogleGenerativeAI({
-    model: 'gemini-1.5-flash-latest', // or "gemini-1.5-flash-latest" for faster responses
+    model: 'gemini-2.5-pro-latest', // or "gemini-1.5-flash-latest" for faster responses
     apiKey: process.env.GOOGLE_API_KEY,
-    temperature: 0.7, 
+    temperature: 0.7,
     maxOutputTokens: 4096,
     streaming: true,
     callbacks: [
       {
         handleLLMStart: async () => {
-          // console.log("🤖 Starting LLM call");
+          console.log('🤖 Starting LLM call');
         },
         handleLLMEnd: async (output) => {
           console.log('🤖 End LLM call', output);
           const usage = output.llmOutput?.usage;
           if (usage) {
-            // console.log("📊 Token Usage:", {
-            //   input_tokens: usage.promptTokens,
-            //   output_tokens: usage.completionTokens,
-            //   total_tokens: usage.totalTokens,
-            // });
+            console.log('📊 Token Usage:', {
+              input_tokens: usage.promptTokens,
+              output_tokens: usage.completionTokens,
+              total_tokens: usage.totalTokens,
+            });
           }
+        },
+        handleLLMError: async (err) => {
+          console.error('❌ LLM Error:', err);
         },
         // handleLLMNewToken: async (token: string) => {
         //   // console.log("🔤 New token:", token);
@@ -94,31 +99,65 @@ function shouldContinue(state: typeof MessagesAnnotation.State) {
   return END;
 }
 
-// Define a new graph
-const createWorkflow = () => {
-  const model = initialiseModel();
+function flattenMessageContent(content: MessageContent): string {
+  if (typeof content === 'string') return content;
+  if (Array.isArray(content)) return content.map((c) => c.text || '').join('');
+  return '';
+}
 
+const promptCache = new InMemoryCache();
+
+// Separate function for the agent logic
+async function runAgent(state: any) {
+  const model = initialiseModel();
+  const llmKey = 'gemini-2.5-pro-latest'; // your LLM identifier
+  const systemContent = SYSTEM_MESSAGE;
+
+  // Create prompt template
+  const promptTemplate = ChatPromptTemplate.fromMessages([
+    new SystemMessage(systemContent),
+    new MessagesPlaceholder('messages'),
+  ]);
+
+  // Trim messages
+  const trimmedMessages = await trimmer.invoke(state.messages);
+
+  // Build prompt
+  const prompt = await promptTemplate.invoke({ messages: trimmedMessages });
+  const promptKey = JSON.stringify(prompt);
+
+  // Check cache
+  const cached = await promptCache.lookup(llmKey, promptKey);
+  if (cached) {
+    console.log('⚡ Gemini cache hit');
+    return { messages: [cached[0].text] };
+  }
+
+  // Call Gemini model
+  const response = await model.invoke(prompt);
+  const text = flattenMessageContent(response.content);
+
+  // Prepare generation array for cache
+  const generation: Generation[] = [
+    {
+      text: text,
+      generationInfo: {}, // optional metadata
+    },
+  ];
+
+  // Cache response
+  await promptCache.update(llmKey, promptKey, generation);
+
+  // Return the actual response
+  return { messages: [response] };
+}
+
+// Usage in addNode
+
+const createWorkflow = () => {
   return new StateGraph(MessagesAnnotation)
     .addNode('agent', async (state) => {
-      // Create the system message content
-      const systemContent = SYSTEM_MESSAGE;
-
-      // Create the prompt template with system message and messages placeholder
-      const promptTemplate = ChatPromptTemplate.fromMessages([
-        new SystemMessage(systemContent),
-        new MessagesPlaceholder('messages'),
-      ]);
-
-      // Trim the messages to manage conversation history
-      const trimmedMessages = await trimmer.invoke(state.messages);
-
-      // Format the prompt with the current messages
-      const prompt = await promptTemplate.invoke({ messages: trimmedMessages });
-
-      // Get response from the model
-      const response = await model.invoke(prompt);
-
-      return { messages: [response] };
+      return await runAgent(state);
     })
     .addNode('tools', toolNode)
     .addEdge(START, 'agent')
@@ -131,8 +170,8 @@ const createWorkflow = () => {
 function optimizeMessages(messages: BaseMessage[]): BaseMessage[] {
   if (!messages.length) return messages;
 
-  // Return messages as-is since Gemini doesn't support the same caching approach
-  // Gemini has its own internal optimization and context management
+  // The global cache we set up earlier will handle prompt caching.
+  // This function can remain as is.
   return [...messages];
 }
 
