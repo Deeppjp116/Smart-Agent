@@ -18,7 +18,10 @@ import SYSTEM_MESSAGE from '@/constants/systemMessage';
 import { InMemoryCache } from '@langchain/core/caches';
 import { Generation } from '@langchain/core/outputs';
 
-// Trim the messages to manage conversation history
+/**
+ * A message trimmer that shortens the conversation history to a manageable size.
+ * This helps prevent exceeding the model's context window limit.
+ */
 export const trimmer = trimMessages({
   maxTokens: 10,
   strategy: 'last',
@@ -28,17 +31,30 @@ export const trimmer = trimMessages({
   startOn: 'human',
 });
 
-// Connect to wxflows
+/**
+ * Initializes the client to connect to your wxflows GraphQL backend.
+ * This is how the agent gets access to your custom-defined tools.
+ */
 export const toolClient = new wxflows({
   endpoint: process.env.WXFLOWS_ENDPOINT || '',
   apikey: process.env.WXFLOWS_APIKEY,
 });
 
-// Retrieve the tools
+/**
+ * Fetches the tools defined in your wxflows project.
+ */
 export const tools = await toolClient.lcTools;
+
+/**
+ * Creates a LangGraph node that executes the fetched tools.
+ * When the agent decides to use a tool, this node is responsible for running it.
+ */
 export const toolNode = new ToolNode(tools);
 
-// Connect to the LLM provider with Gemini
+/**
+ * Initializes and configures the Gemini language model.
+ * @returns An instance of the ChatGoogleGenerativeAI model.
+ */
 export const initialiseModel = () => {
   const model = new ChatGoogleGenerativeAI({
     model: 'gemini-2.5-pro-latest', // or "gemini-1.5-flash-latest" for faster responses
@@ -46,6 +62,7 @@ export const initialiseModel = () => {
     temperature: 0.7,
     maxOutputTokens: 4096,
     streaming: true,
+    // Callbacks for logging and monitoring the LLM's activity.
     callbacks: [
       {
         handleLLMStart: async () => {
@@ -70,69 +87,90 @@ export const initialiseModel = () => {
         // },
       },
     ],
+    // Binds the tools to the model, making it aware of what functions it can call.
   }).bindTools(tools);
 
   return model;
 };
 
-// Define the function that determines whether to continue or not
+/**
+ * This function acts as a router in the state graph. It decides the next step
+ * based on the last message from the AI.
+ * @param state The current state of the graph, containing all messages.
+ * @returns A string indicating the next node to execute ('tools' or END).
+ */
 export function shouldContinue(state: typeof MessagesAnnotation.State) {
   const messages = state.messages;
   const lastMessage = messages[messages.length - 1] as AIMessage;
 
-  // If the LLM makes a tool call, then we route to the "tools" node
+  // If the LLM makes a tool call, then we route to the "tools" node.
   if (lastMessage.tool_calls?.length) {
     return 'tools';
   }
 
-  // If the last message is a tool message, route back to agent
+  // If the last message is a tool message, route back to agent.
   if (lastMessage.content && lastMessage._getType() === 'tool') {
     return 'agent';
   }
 
-  // Otherwise, we stop (reply to the user)
+  // Otherwise, we stop (reply to the user).
   return END;
 }
 
+/**
+ * A utility function to convert message content (which can be complex) into a simple string.
+ * @param content The message content to flatten.
+ * @returns A string representation of the content.
+ */
 export function flattenMessageContent(content: MessageContent): string {
   if (typeof content === 'string') return content;
   if (Array.isArray(content)) return content.map((c) => c.text || '').join('');
   return '';
 }
 
+/**
+ * An in-memory cache to store the results of LLM prompts.
+ * This prevents re-running the model for the exact same input, saving time and cost.
+ */
 export const promptCache = new InMemoryCache();
 
-// Separate function for the agent logic
+/**
+ * The core logic of the agent. This function is executed by the 'agent' node in the graph.
+ * It handles prompt creation, caching, and calling the LLM.
+ * @param state The current state of the graph.
+ * @returns An object containing the AI's response message.
+ */
 export async function runAgent(state: any) {
   const model = initialiseModel();
-  const llmKey = 'gemini-2.5-pro-latest'; // your LLM identifier
+  const llmKey = 'gemini-2.5-pro-latest'; // An identifier for the LLM being used.
   const systemContent = SYSTEM_MESSAGE;
 
-  // Create prompt template
+  // Create the prompt template with a system message and a placeholder for the conversation history.
   const promptTemplate = ChatPromptTemplate.fromMessages([
     new SystemMessage(systemContent),
     new MessagesPlaceholder('messages'),
   ]);
 
-  // Trim messages
+  // Trim the conversation history to fit within the context window.
   const trimmedMessages = await trimmer.invoke(state.messages);
 
-  // Build prompt
+  // Build the final prompt to be sent to the LLM.
   const prompt = await promptTemplate.invoke({ messages: trimmedMessages });
-  const promptKey = JSON.stringify(prompt);
+  const promptKey = JSON.stringify(prompt); // A unique key for caching based on the prompt content.
 
-  // Check cache
+  // Step 1: Check the cache for an existing response.
   const cached = await promptCache.lookup(llmKey, promptKey);
   if (cached) {
     console.log('⚡ Gemini cache hit');
-    return { messages: [cached[0].text] };
+    // If a cached response is found, return it immediately without calling the LLM.
+    return { messages: [new AIMessage({ content: cached[0].text })] };
   }
 
-  // Call Gemini model
+  // Step 2: If no cache hit, call the Gemini model.
   const response = await model.invoke(prompt);
   const text = flattenMessageContent(response.content);
 
-  // Prepare generation array for cache
+  // Prepare the response in the format required by the cache.
   const generation: Generation[] = [
     {
       text: text,
@@ -140,17 +178,19 @@ export async function runAgent(state: any) {
     },
   ];
 
-  // Cache response
+  // Step 3: Update the cache with the new response.
   await promptCache.update(llmKey, promptKey, generation);
 
-  // Return the actual response
+  // Return the actual response from the LLM.
   return { messages: [response] };
 }
 
-
-
-// Note: Gemini doesn't have the same caching mechanism as Anthropic
-// This function is simplified since Gemini handles optimization differently
+/**
+ * A function to optimize messages before sending them to the agent.
+ * In this setup, it's a simple pass-through because the global cache handles optimization.
+ * @param messages The array of messages to optimize.
+ * @returns The optimized array of messages.
+ */
 export function optimizeMessages(messages: BaseMessage[]): BaseMessage[] {
   if (!messages.length) return messages;
 
