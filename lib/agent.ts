@@ -9,13 +9,15 @@ import { ChatGoogleGenerativeAI } from '@langchain/google-genai';
 import { END, MessagesAnnotation } from '@langchain/langgraph';
 import { SYSTEM_MESSAGE } from '../constants/systemMessage';
 import { ToolNode } from '@langchain/langgraph/prebuilt';
-import wxflows from '@wxflows/sdk/langchain';
 import {
   ChatPromptTemplate,
   MessagesPlaceholder,
 } from '@langchain/core/prompts';
 import { InMemoryCache } from '@langchain/core/caches';
 import { Generation } from '@langchain/core/outputs';
+
+// ✅ MCP imports (replacing wxflows)
+import { createMCPToolClient } from './mcp/adapter';
 
 export const trimmer = trimMessages({
   maxTokens: 10,
@@ -27,17 +29,16 @@ export const trimmer = trimMessages({
 });
 
 /**
- * Initializes the client to connect to your wxflows GraphQL backend.
+ * ✅ Initialize MCP tool client (replaces wxflows)
  */
-export const toolClient = new wxflows({
-  endpoint: process.env.WXFLOWS_ENDPOINT || '',
-  apikey: process.env.WXFLOWS_APIKEY,
+export const toolClient = createMCPToolClient({
+  endpoint: process.env.MCP_ENDPOINT || 'http://localhost:3000/api/mcp',
 });
 
 /**
- * Fetches the tools defined in your wxflows project.
+ * ✅ Fetch tools from MCP server (replaces wxflows.lcTools)
  */
-export const tools = await toolClient.lcTools;
+export const tools = await toolClient.getLangChainTools();
 
 /**
  * Creates a LangGraph node that executes the fetched tools.
@@ -118,7 +119,7 @@ export const initialiseModel = async () => {
         },
       },
     ],
-  }).bindTools(tools); // ✅ Tools are bound dynamically!
+  }).bindTools(tools); // ✅ Tools are bound dynamically from MCP!
 
   return model;
 };
@@ -160,7 +161,7 @@ export function flattenMessageContent(content: MessageContent): string {
 export const promptCache = new InMemoryCache();
 
 /**
- * Core agent logic - now with dynamic system message!
+ * Core agent logic - now with dynamic system message from MCP tools!
  */
 export async function runAgent(state: any) {
   console.log("\n--- Executing 'runAgent' Node ---");
@@ -169,7 +170,7 @@ export async function runAgent(state: any) {
   const model = await initialiseModel();
   const llmKey = 'gemini-2.5-flash';
 
-  // ✅ System message is generated dynamically with current tools!
+  // ✅ System message is generated dynamically with current MCP tools!
   const systemContent = getSystemMessage();
   console.log('📋 System Message:', systemContent);
 

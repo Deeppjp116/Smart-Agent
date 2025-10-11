@@ -7,6 +7,11 @@ import {
 import { optimizeMessages, runAgent, shouldContinue, toolNode } from './agent';
 import { BaseMessage } from '@langchain/core/messages';
 
+/**
+ * ✅ This file remains UNCHANGED - it already works with MCP!
+ * The workflow doesn't care about the tool source (wxflows vs MCP)
+ */
+
 const createWorkflow = () => {
   return new StateGraph(MessagesAnnotation)
     .addNode('agent', async (state) => {
@@ -39,5 +44,6 @@ export async function submitQuestion(messages: BaseMessage[], chatId: string) {
       runId: chatId,
     }
   );
+
   return stream;
 }
