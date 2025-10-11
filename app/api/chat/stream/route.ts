@@ -1,8 +1,21 @@
+// app/api/chat/stream/route.ts
+
 import { api } from '@/convex/_generated/api';
 import { getConvexClient } from '@/lib/convex';
-import { ChatrequestBody, StreamMessage, StreamMessageType } from '@/lib/types';
+import { submitQuestion } from '@/lib/langgraph';
+import {
+  ChatrequestBody,
+  SSE_DATA_PREFIX,
+  SSE_LINE_DELIMITER,
+  StreamMessage,
+  StreamMessageType,
+} from '@/lib/types';
 import { auth } from '@clerk/nextjs/server';
-import { Content } from 'next/font/google';
+import {
+  AIMessageChunk,
+  HumanMessage,
+  ToolMessage,
+} from '@langchain/core/messages';
 import { NextResponse } from 'next/server';
 
 function sendSSEMessage(
@@ -21,12 +34,11 @@ export async function POST(req: Request) {
   try {
     const { userId } = await auth();
     if (!userId) {
-      return new Error('Unauthorized', { cause: 'Missing userId' });
+      return new Response('Unauthorized', { status: 401 });
     }
 
     const { messages, newMessage, chatId } =
       (await req.json()) as ChatrequestBody;
-
     const convex = getConvexClient();
 
     const stream = new TransformStream({}, { highWaterMark: 1024 });
@@ -40,34 +52,80 @@ export async function POST(req: Request) {
       },
     });
 
-    const stratStream = async () => {
+    (async () => {
       try {
         await sendSSEMessage(writer, { type: StreamMessageType.Connected });
- 
 
         await convex.mutation(api.messages.send, {
-          chatId, content: newMessage
-        })
-        
+          chatId,
+          content: newMessage,
+        });
 
-         
+        const langChainMessage = new HumanMessage(newMessage);
 
+        try {
+          const eventStream = await submitQuestion([langChainMessage], chatId);
+
+          for await (const event of eventStream) {
+            if (event.event === 'on_chat_model_stream') {
+              const chunk = event.data.chunk as AIMessageChunk;
+              if (chunk && typeof chunk.content === 'string' && chunk.content) {
+                await sendSSEMessage(writer, {
+                  type: StreamMessageType.Token,
+                  token: chunk.content,
+                });
+              }
+            } else if (event.event === 'on_tool_start') {
+              await sendSSEMessage(writer, {
+                type: StreamMessageType.ToolStart,
+                tool: event.name || 'unknown',
+                input: event.data.input,
+              });
+            } else if (event.event === 'on_tool_end') {
+              const toolMessage = new ToolMessage(event.data.output);
+              const toolName =
+                toolMessage.lc_kwargs.name || event.name || 'unknown';
+
+              // Send tool end with original output only
+              await sendSSEMessage(writer, {
+                type: StreamMessageType.ToolEnd,
+                tool: toolName,
+                output: event.data.output,
+              });
+            }
+          }
+
+          await sendSSEMessage(writer, { type: StreamMessageType.Done });
+        } catch (streamError) {
+          console.error('Error in event stream:', streamError);
+          await sendSSEMessage(writer, {
+            type: StreamMessageType.Error,
+            error:
+              streamError instanceof Error
+                ? streamError.message
+                : 'Stream processing failed',
+          });
+        }
       } catch (error) {
-        console.log('Error in chatAPI ', error);
-        return NextResponse.json(
-          { error: 'Failed to process chat request' } as const,
-          { status: 500 }
-        );
+        console.error('Error in stream:', error);
+        await sendSSEMessage(writer, {
+          type: StreamMessageType.Error,
+          error: error instanceof Error ? error.message : 'Unknown error',
+        });
+      } finally {
+        try {
+          await writer.close();
+        } catch (closeError) {
+          console.error('Error closing writer:', closeError);
+        }
       }
-    };
-
-    stratStream();
+    })();
 
     return response;
   } catch (error) {
-    console.log('Error in chat API', error);
+    console.error('Error in chat API:', error);
     return NextResponse.json(
-      { error: 'Failed to procces chat request' } as const,
+      { error: 'Failed to process chat request' } as const,
       { status: 500 }
     );
   }
