@@ -120,7 +120,13 @@ type RepoType {
   web_commit_signoff_required: Boolean
 }
 
-type Query { 
-  getRepo: RepoType
-    @rest(endpoint: "https://api.github.com/repos/Deeppjp116/To-do_Task")
+type Query {
+  getRepo(owner: String!, repo: String!): RepoType
+    @rest(
+      endpoint: "https://api.github.com/repos/$owner/$repo"
+      headers: [
+        { name: "Accept", value: "application/vnd.github+json" }
+        { name: "User-Agent", value: "Wxflows-GraphQL" }
+      ]
+    )
 }

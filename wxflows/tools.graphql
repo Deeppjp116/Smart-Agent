@@ -27,11 +27,11 @@ extend type Query {
         { name: "name", const: "youtube_transcript" }
         {
           name: "description"
-          const: "Retrieve transcripts for a given YouTube video. Provide videoUrl in the format https://www.youtube.com/watch?v=VIDEO_ID. Returns the video title and timestamped captions."
+          const: "Full YouTube video URL in the format 'https://youtu.be/{videoId}' or 'https://www.youtube.com/watch?v={videoId}"
         }
         { name: "fields", const: "transcript" }
       ]
-    )
+    ),
   curl_comments: TC_GraphQL
     @supplies(query: "tc_tools")
     @materializer(
@@ -44,7 +44,7 @@ extend type Query {
         }
         { name: "fields", const: "dummyCommentsQuery" }
       ]
-    )
+    ),
   customer_data: TC_GraphQL
     @supplies(query: "tc_tools")
     @materializer(
@@ -57,7 +57,7 @@ extend type Query {
         }
         { name: "fields", const: "customer_data" }
       ]
-    )
+    ),
   google_books: TC_GraphQL
     @supplies(query: "tc_tools")
     @materializer(
@@ -70,7 +70,7 @@ extend type Query {
         }
         { name: "fields", const: "books|book" }
       ]
-    )
+    ),
   wikipedia: TC_GraphQL
     @supplies(query: "tc_tools")
     @materializer(
@@ -79,6 +79,19 @@ extend type Query {
         { name: "name", const: "wikipedia" }
         { name: "description", const: "Retrieve information from Wikipedia." }
         { name: "fields", const: "search|page" }
+      ]
+    ),
+    github_repo: TC_GraphQL
+    @supplies(query: "tc_tools")
+    @materializer(
+      query: "tc_graphql_tool"
+      arguments: [
+        { name: "name", const: "github_repo" }
+        {
+          name: "description"
+          const: "Retrieve information about a GitHub repository including owner details, stars, forks, creation date, language, and other metadata."
+        }
+        { name: "fields", const: "getRepo" }
       ]
     )
 }
