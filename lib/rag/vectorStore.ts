@@ -4,6 +4,9 @@ import { Document } from '@langchain/core/documents';
 import * as fs from 'fs';
 import { FileMetadata } from './fileProcessor';
 
+
+console.log('Deep');
+
 /**
  * ChromaDB configuration
  */
