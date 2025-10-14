@@ -1,11 +1,15 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
+import { useRouter, usePathname } from 'next/navigation';
 import { useQuery, useMutation } from 'convex/react';
 import { api } from '@/convex/_generated/api';
 import { Button } from '@/components/ui/button';
-import { PlusIcon, TrashIcon } from '@radix-ui/react-icons';
-import TimeAgo from 'react-timeago';
+import {
+  PlusIcon,
+  TrashIcon,
+} from '@radix-ui/react-icons';
+import FileUploadSection from '@/components/FileUploadSection';
+import { formatDistanceToNow } from 'date-fns';
 import { Doc, Id } from '@/convex/_generated/dataModel';
 import { cn } from '@/lib/utils';
 import { useContext } from 'react';
@@ -20,9 +24,10 @@ function ChatRow({
 }) {
   const router = useRouter();
   const { closeMobileNav } = useContext(NavigationContext);
-  // const lastMessage = useQuery(api.messages.getLastMessage, {
-  //   chatId: chat._id,
-  // });
+
+  const firstMessage = useQuery(api.messages.getFirstMessage, {
+    chatId: chat._id,
+  });
 
   const handleClick = () => {
     router.push(`/dashboard/chat/${chat._id}`);
@@ -35,21 +40,18 @@ function ChatRow({
       onClick={handleClick}
     >
       <div className='p-4'>
-        <div className='flex justify-between items-start'>
-          {/* <p className='text-sm text-gray-600 truncate flex-1 font-medium'>
-            {lastMessage ? (
-              <>
-                {lastMessage.role === 'user' ? 'You: ' : 'AI: '}
-                {lastMessage.content.replace(/\\n/g, '\n')}
-              </>
+        <div className='flex justify-between items-start gap-2'>
+          <p className='text-sm text-gray-700 truncate flex-1 font-medium line-clamp-2'>
+            {firstMessage ? (
+              firstMessage.content
             ) : (
               <span className='text-gray-400'>New conversation</span>
             )}
-          </p> */}
+          </p>
           <Button
             variant='ghost'
             size='icon'
-            className='opacity-0 group-hover:opacity-100 -mr-2 -mt-2 ml-2 transition-opacity duration-200'
+            className='opacity-0 group-hover:opacity-100 -mr-2 -mt-2 flex-shrink-0 transition-opacity duration-200'
             onClick={(e) => {
               e.stopPropagation();
               onDelete(chat._id);
@@ -58,23 +60,31 @@ function ChatRow({
             <TrashIcon className='h-4 w-4 text-gray-400 hover:text-red-500 transition-colors' />
           </Button>
         </div>
-        {/* {lastMessage && (
+        {firstMessage && (
           <p className='text-xs text-gray-400 mt-1.5 font-medium'>
-            <TimeAgo date={lastMessage.createdAt} />
+            {formatDistanceToNow(new Date(firstMessage.createdAt), {
+              addSuffix: true,
+            })}
           </p>
-        )} */}
+        )}
       </div>
     </div>
   );
 }
 
+
+
 export default function Sidebar() {
   const router = useRouter();
+  const pathname = usePathname();
   const { isMobileNavOpen, closeMobileNav } = useContext(NavigationContext);
 
   const chats = useQuery(api.chats.listChat);
   const createChat = useMutation(api.chats.creaetChat);
   const deleteChat = useMutation(api.chats.deleteChat);
+
+  // Extract current chatId from pathname
+  const currentChatId = pathname?.match(/\/dashboard\/chat\/(.+)/)?.[1] || null;
 
   const handleNewChat = async () => {
     const chatId = await createChat({ title: 'New Chat' });
@@ -84,7 +94,6 @@ export default function Sidebar() {
 
   const handleDeleteChat = async (id: Id<'chats'>) => {
     await deleteChat({ id });
-    // If we're currently viewing this chat, redirect to dashboard
     if (window.location.pathname.includes(id)) {
       router.push('/dashboard');
     }
@@ -120,6 +129,9 @@ export default function Sidebar() {
             <ChatRow key={chat._id} chat={chat} onDelete={handleDeleteChat} />
           ))}
         </div>
+
+        {/* File Upload Section at Bottom */}
+        <FileUploadSection currentChatId={currentChatId} />
       </div>
     </>
   );

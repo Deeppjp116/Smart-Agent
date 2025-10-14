@@ -9,13 +9,20 @@ import { createSSEParser } from '@/lib/createSSEParser';
 import { getConvexClient } from '@/lib/convex';
 import { api } from '@/convex/_generated/api';
 import { formatTerminalOutput } from './helper/formatTerminalOutput';
-import { MessageBubble } from './MessageBubble';
+import MessageBubble from './MessageBubble';
 import WelcomeMessage from './WelcomeMessage';
 
 interface ChatInterFaceProps {
   chatId: Id<'chats'>;
   intialMessages: Doc<'messages'>[];
 }
+
+// Helper function to generate unique IDs
+let messageCounter = 0;
+const generateTempId = () => {
+  messageCounter += 1;
+  return `temp_${messageCounter}_${Date.now()}`;
+};
 
 const ChatInterface = ({ chatId, intialMessages }: ChatInterFaceProps) => {
   const [messages, setMessages] = useState<Doc<'messages'>[]>(intialMessages);
@@ -60,8 +67,10 @@ const ChatInterface = ({ chatId, intialMessages }: ChatInterFaceProps) => {
     setCurrentTool(null);
     setisLoading(true);
 
+    // Use the helper function for consistent ID generation
+    const tempUserId = generateTempId();
     const optimisticUserMessage: Doc<'messages'> = {
-      _id: `temp_${Date.now()}`,
+      _id: tempUserId as any,
       chatId,
       content: trinmedinput,
       role: 'user',
@@ -146,7 +155,7 @@ const ChatInterface = ({ chatId, intialMessages }: ChatInterFaceProps) => {
 
             case StreamMessageType.Done:
               const assistantMessage: Doc<'messages'> = {
-                _id: `temp_assistant_${Date.now()}`,
+                _id: generateTempId() as any,
                 chatId,
                 content: fullResponse,
                 role: 'assistant',
@@ -168,9 +177,7 @@ const ChatInterface = ({ chatId, intialMessages }: ChatInterFaceProps) => {
       });
     } catch (error) {
       console.log('Error sending message', error);
-      setMessages((pres) =>
-        pres.filter((msg) => msg._id !== optimisticUserMessage._id)
-      );
+      setMessages((prev) => prev.filter((msg) => msg._id !== tempUserId));
       setStreamedResponse('Error occurred');
     } finally {
       setisLoading(false);
@@ -191,7 +198,9 @@ const ChatInterface = ({ chatId, intialMessages }: ChatInterFaceProps) => {
             />
           ))}
 
-          {streamedResponse && <MessageBubble content={streamedResponse} />}
+          {streamedResponse && (
+            <MessageBubble content={streamedResponse} key='streaming-message' />
+          )}
 
           {isLoading && !streamedResponse && (
             <div className='flex justify-start animate-in fade-in-0'>

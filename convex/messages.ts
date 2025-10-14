@@ -60,6 +60,22 @@ export const store = mutation({
   },
 });
 
+
+// Add this new query function
+export const getFirstMessage = query({
+  args: { chatId: v.id('chats') },
+  handler: async (ctx, args) => {
+    const messages = await ctx.db
+      .query('messages')
+      .withIndex('by_chat', (q) => q.eq('chatId', args.chatId))
+      .order('asc') // Get oldest first
+      .filter((q) => q.eq(q.field('role'), 'user')) // Only get user messages
+      .first();
+
+    return messages;
+  },
+});
+
 export const getLastMessage = query({
   args: { chatId: v.id('chats') },
   handler: async (ctx, args) => {

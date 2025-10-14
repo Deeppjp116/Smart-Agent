@@ -1,8 +1,10 @@
-// app/api/chat/stream/route.ts
+// app/api/chat/stream/route.ts (UPDATED)
 
 import { api } from '@/convex/_generated/api';
 import { getConvexClient } from '@/lib/convex';
 import { submitQuestion } from '@/lib/langgraph';
+import { submitQuestionWithRAG } from '@/lib/rag/ragLanggraph'; // NEW: Import RAG version
+import { getVectorStoreManager } from '@/lib/rag/vectorStore'; // NEW: Check if files exist
 import {
   ChatrequestBody,
   SSE_DATA_PREFIX,
@@ -63,8 +65,17 @@ export async function POST(req: Request) {
 
         const langChainMessage = new HumanMessage(newMessage);
 
+        // ✅ NEW: Check if this chat has uploaded files
+        const vectorStore = getVectorStoreManager();
+        const hasFiles = await vectorStore.hasDocuments(chatId);
+
+        console.log(`📊 Chat ${chatId} - Has files: ${hasFiles}`);
+
         try {
-          const eventStream = await submitQuestion([langChainMessage], chatId);
+          // ✅ NEW: Use RAG if files exist, otherwise use regular workflow
+          const eventStream = hasFiles
+            ? await submitQuestionWithRAG([langChainMessage], chatId)
+            : await submitQuestion([langChainMessage], chatId);
 
           for await (const event of eventStream) {
             if (event.event === 'on_chat_model_stream') {

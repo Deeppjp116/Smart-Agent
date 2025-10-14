@@ -94,20 +94,38 @@ function convertMCPToolToLangChain(
 export async function getMCPTools(
   serverUrl?: string
 ): Promise<DynamicStructuredTool[]> {
-  // Use Next.js API route URL
+  // Skip MCP initialization during build time or SSR without URL
+  if (
+    typeof window === 'undefined' &&
+    !serverUrl &&
+    !process.env.NEXT_PUBLIC_APP_URL
+  ) {
+    console.log('⚠️ Skipping MCP tools - no URL available during SSR');
+    return [];
+  }
+
+  // Use Next.js API route URL - FIXED: removed /sse endpoint
   const url =
     serverUrl ||
     (typeof window !== 'undefined'
-      ? `${window.location.origin}/api/mcp/sse`
+      ? `${window.location.origin}/api/mcp`
       : process.env.NEXT_PUBLIC_APP_URL
-        ? `${process.env.NEXT_PUBLIC_APP_URL}/api/mcp/sse`
-        : 'http://localhost:3000/api/mcp/sse');
+        ? `${process.env.NEXT_PUBLIC_APP_URL}/api/mcp`
+        : 'http://localhost:3000/api/mcp');
 
   const client = getMCPClient(url);
 
   try {
-    // Connect to MCP server
-    await client.connect();
+    // Add timeout to prevent hanging
+    const connectPromise = client.connect();
+    const timeoutPromise = new Promise((_, reject) =>
+      setTimeout(
+        () => reject(new Error('MCP connection timeout after 5s')),
+        5000
+      )
+    );
+
+    await Promise.race([connectPromise, timeoutPromise]);
 
     // Get available tools
     const mcpTools = await client.listTools();
@@ -121,7 +139,8 @@ export async function getMCPTools(
     return langchainTools;
   } catch (error) {
     console.error('❌ Failed to load MCP tools:', error);
-    throw error;
+    // Return empty array instead of throwing - allows app to continue without MCP
+    return [];
   }
 }
 
