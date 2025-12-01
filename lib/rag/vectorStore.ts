@@ -1,9 +1,9 @@
+// /media/deep/D18/Projects/agent_langgraph/lib/rag/vectorStore.ts
 import { Chroma } from '@langchain/community/vectorstores/chroma';
 import { GoogleGenerativeAIEmbeddings } from '@langchain/google-genai';
 import { Document } from '@langchain/core/documents';
 import * as fs from 'fs';
 import { FileMetadata } from './fileProcessor';
-
 
 console.log('Deep');
 
@@ -86,6 +86,10 @@ export class VectorStoreManager {
       const vectorStore = await Chroma.fromExistingCollection(this.embeddings, {
         collectionName,
         url: this.chromaUrl,
+        // Disable default embedding function
+        collectionMetadata: {
+          'hnsw:space': 'cosine',
+        },
       });
 
       this.collections.set(collectionName, vectorStore);
@@ -115,13 +119,17 @@ export class VectorStoreManager {
     );
 
     try {
-      // Create or get vector store
+      // Create or get vector store with proper configuration
       const vectorStore = await Chroma.fromDocuments(
         documents,
         this.embeddings,
         {
           collectionName,
           url: this.chromaUrl,
+          // Critical: Provide collection metadata to prevent default embeddings
+          collectionMetadata: {
+            'hnsw:space': 'cosine',
+          },
         }
       );
 
@@ -241,6 +249,171 @@ export class VectorStoreManager {
   async hasDocuments(threadId: string): Promise<boolean> {
     const vectorStore = await this.getVectorStore(threadId);
     return vectorStore !== null;
+  }
+
+  // delete all vectors for a chat (if you used chatId as collectionName)
+  static async deleteCollectionForChat(collectionName: string) {
+    try {
+      const embeddings = new GoogleGenerativeAIEmbeddings({
+        apiKey: process.env.GOOGLE_API_KEY!,
+        modelName: 'text-embedding-004',
+      });
+
+      // Try LangChain Chroma vectorstore deletion first (multiple possible arg shapes)
+      try {
+        const vs = await Chroma.fromExistingCollection(embeddings, {
+          collectionName,
+          url: process.env.CHROMADB_URL || 'http://localhost:8000',
+        });
+
+        if (vs && typeof (vs as any).delete === 'function') {
+          const deleteVariants = [
+            // some versions expect `filter`
+            { filter: {} },
+            // some expect `where`
+            { where: {} },
+            // some expect `ids` (empty -> no-op, skip)
+          ];
+
+          let deleted = false;
+          for (const args of deleteVariants) {
+            try {
+              await (vs as any).delete(args);
+              console.log(
+                `🗑️ Deleted collection contents via LangChain vectorstore (${Object.keys(
+                  args
+                ).join(',')}): ${collectionName}`
+              );
+              deleted = true;
+              break;
+            } catch (err) {
+              // try next shape
+            }
+          }
+
+          if (deleted) return;
+          // If none worked, fallthrough to chromadb client
+          console.warn(
+            'LangChain Chroma delete API did not accept known argument shapes; falling back to chromadb client.'
+          );
+        }
+      } catch (err) {
+        console.warn(
+          'LangChain Chroma deletion attempt failed or collection missing:',
+          err
+        );
+      }
+
+      // Fallback: use chromadb client directly
+      try {
+        const chromadb = await import('chromadb');
+        const ChromaClient =
+          (chromadb as any).ChromaClient ||
+          (chromadb as any).default?.ChromaClient ||
+          (chromadb as any).default ||
+          chromadb;
+
+        let client: any;
+        try {
+          client = new ChromaClient({
+            url: process.env.CHROMADB_URL || 'http://localhost:8000',
+          });
+        } catch {
+          // some versions take no args
+          client = new ChromaClient();
+        }
+
+        // If deleteCollection exists, call and treat "not found" as success
+        if (typeof client.deleteCollection === 'function') {
+          try {
+            await client.deleteCollection(collectionName);
+            console.log(
+              `🗑️ Deleted collection via chromadb client: ${collectionName}`
+            );
+            return;
+          } catch (err: any) {
+            // Check for ChromaNotFoundError by name or message
+            const errorName = err?.constructor?.name || err?.name || '';
+            const msg = String(err?.message || err || '');
+
+            if (
+              errorName === 'ChromaNotFoundError' ||
+              msg.toLowerCase().includes('not found') ||
+              msg.toLowerCase().includes('could not be found')
+            ) {
+              console.log(
+                `🗑️ Collection not found (treated as deleted): ${collectionName}`
+              );
+              return;
+            }
+            throw err;
+          }
+        }
+
+        // If deleteCollection not available, try listing collections and act accordingly
+        if (typeof client.listCollections === 'function') {
+          const cols = await client.listCollections();
+          const found = cols?.find((c: any) => c.name === collectionName);
+          if (!found) {
+            console.log(
+              `🗑️ Collection not present in chromadb list: ${collectionName}`
+            );
+            return;
+          }
+          // try deleteCollection again if found
+          if (typeof client.deleteCollection === 'function') {
+            await client.deleteCollection(collectionName);
+            console.log(
+              `🗑️ Deleted collection via chromadb client fallback: ${collectionName}`
+            );
+            return;
+          }
+        }
+
+        console.warn(
+          'chromadb client does not expose a collection deletion method on this version.'
+        );
+      } catch (err) {
+        console.error('Failed to delete collection via chromadb client:', err);
+        throw err;
+      }
+    } catch (err) {
+      console.error('Failed to delete collection:', err);
+      throw err;
+    }
+  }
+
+  // delete vectors/documents for a specific file (by metadata "fileName")
+  static async deleteDocumentsByFileName(
+    collectionName: string,
+    fileName: string
+  ) {
+    try {
+      const vs = await Chroma.fromExistingCollection({
+        collectionName,
+        url: process.env.CHROMADB_URL,
+      });
+      // langchain/chroma may support delete({ where: { fileName } })
+      await vs.delete({ where: { fileName } });
+    } catch (err: any) {
+      // Treat collection not found as success (already deleted)
+      const errorName = err?.constructor?.name || err?.name || '';
+      const msg = String(err?.message || err || '');
+
+      if (
+        errorName === 'ChromaNotFoundError' ||
+        msg.toLowerCase().includes('not found') ||
+        msg.toLowerCase().includes('could not be found')
+      ) {
+        console.log(
+          `🗑️ Collection not found when deleting file "${fileName}" (treated as success)`
+        );
+        return;
+      }
+
+      console.error('Failed to delete documents by fileName:', err);
+      throw err;
+    }
   }
 }
 

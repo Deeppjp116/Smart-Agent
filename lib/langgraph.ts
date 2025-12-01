@@ -1,11 +1,16 @@
+// /media/deep/D18/Projects/agent_langgraph/lib/langgraph.ts
 import {
   MemorySaver,
   MessagesAnnotation,
   START,
   StateGraph,
 } from '@langchain/langgraph';
-import { optimizeMessages, runAgent, shouldContinue, toolNode } from './agent';
+import { runAgent, shouldContinue, toolNode } from './agent';
 import { BaseMessage } from '@langchain/core/messages';
+
+const apiKey = process.env.LANGSMITH_API_KEY;
+const project = process.env.LANGSMITH_PROJECT;
+console.log('LangSmith Project:', project, apiKey);
 
 /**
  * ✅ This file remains UNCHANGED - it already works with MCP!
@@ -25,8 +30,8 @@ const createWorkflow = () => {
 
 export async function submitQuestion(messages: BaseMessage[], chatId: string) {
   // Optimize messages (simplified for Gemini)
-  const optimizedMessages = optimizeMessages(messages);
-  // console.log("🔒🔒🔒 Messages:", optimizedMessages);
+  // const optimizedMessages = optimizeMessages(messages);
+  // // console.log("🔒🔒🔒 Messages:", optimizedMessages);
 
   // Create workflow with chatId
   const workflow = createWorkflow();
@@ -36,7 +41,7 @@ export async function submitQuestion(messages: BaseMessage[], chatId: string) {
   const app = workflow.compile({ checkpointer });
 
   const stream = await app.streamEvents(
-    { messages: optimizedMessages },
+    { messages: messages },
     {
       version: 'v2',
       configurable: { thread_id: chatId },

@@ -1,6 +1,7 @@
+// /media/deep/D18/Projects/agent_langgraph/components/FileUploadSection.tsx
 'use client';
 import { Button } from '@/components/ui/button';
-import { UploadIcon, FileTextIcon } from '@radix-ui/react-icons';
+import { UploadIcon, FileTextIcon, Cross2Icon } from '@radix-ui/react-icons';
 
 import { useState, useRef, useEffect } from 'react';
 
@@ -77,9 +78,8 @@ function FileUploadSection({
     if (!currentChatId) return;
 
     try {
-      const response = await fetch(`/api/files/${currentChatId}`, {
-        method: 'DELETE',
-      });
+      const url = `/api/files/${currentChatId}?file=${encodeURIComponent(fileName)}`;
+      const response = await fetch(url, { method: 'DELETE' });
 
       const data = await response.json();
 
@@ -163,7 +163,7 @@ function FileUploadSection({
                 className='opacity-0 group-hover:opacity-100 h-6 w-6 flex-shrink-0'
                 onClick={() => handleDeleteFile(file.filename || file.name)}
               >
-                <XIcon className='h-3 w-3 text-gray-400 hover:text-red-500' />
+                <Cross2Icon className='h-3 w-3 text-gray-400 hover:text-red-500' />
               </Button>
             </div>
           ))}

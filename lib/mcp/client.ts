@@ -1,5 +1,4 @@
-// lib/mcp/client.ts
-// Simple HTTP JSON-RPC client for MCP
+// /media/deep/D18/Projects/agent_langgraph/lib/mcp/client.ts
 
 export class MCPClient {
   private connected: boolean = false;

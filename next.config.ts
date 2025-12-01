@@ -1,4 +1,4 @@
-// next.config.js
+// next.config.ts
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   // Enable experimental features for file uploads
@@ -18,6 +18,24 @@ const nextConfig = {
         bufferutil: 'commonjs bufferutil',
         canvas: 'commonjs canvas',
       });
+
+      // Force IPv4 DNS resolution to fix Convex ETIMEDOUT issues
+      config.resolve.fallback = {
+        ...config.resolve.fallback,
+        dns: false,
+      };
+    } else {
+      // For client-side, mark Node.js modules as external
+      config.resolve.fallback = {
+        ...config.resolve.fallback,
+        dns: false,
+        'dns/promises': false,
+        https: false,
+        http: false,
+        net: false,
+        tls: false,
+        fs: false,
+      };
     }
 
     // Handle .node files (for native modules like pdf-parse)

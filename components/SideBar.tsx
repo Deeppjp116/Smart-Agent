@@ -1,13 +1,10 @@
+// /media/deep/D18/Projects/agent_langgraph/components/SideBar.tsx
 'use client';
-
 import { useRouter, usePathname } from 'next/navigation';
 import { useQuery, useMutation } from 'convex/react';
 import { api } from '@/convex/_generated/api';
 import { Button } from '@/components/ui/button';
-import {
-  PlusIcon,
-  TrashIcon,
-} from '@radix-ui/react-icons';
+import { PlusIcon, TrashIcon } from '@radix-ui/react-icons';
 import FileUploadSection from '@/components/FileUploadSection';
 import { formatDistanceToNow } from 'date-fns';
 import { Doc, Id } from '@/convex/_generated/dataModel';
@@ -71,8 +68,6 @@ function ChatRow({
     </div>
   );
 }
-
-
 
 export default function Sidebar() {
   const router = useRouter();

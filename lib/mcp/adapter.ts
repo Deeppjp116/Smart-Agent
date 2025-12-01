@@ -171,9 +171,7 @@ export class MCPToolClient {
   }
 }
 
-/**
- * Create tool client (drop-in replacement for wxflows)
- */
+
 export function createMCPToolClient(config?: {
   endpoint?: string;
 }): MCPToolClient {

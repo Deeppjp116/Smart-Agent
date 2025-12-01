@@ -1,3 +1,4 @@
+// /media/deep/D18/Projects/agent_langgraph/lib/rag/fileProcessor.ts
 import { Document } from '@langchain/core/documents';
 import { RecursiveCharacterTextSplitter } from 'langchain/text_splitter';
 import { GoogleGenerativeAIEmbeddings } from '@langchain/google-genai';
@@ -7,9 +8,7 @@ import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf.mjs';
 
 // The line setting GlobalWorkerOptions.workerSrc has been REMOVED.
 
-/**
- * Supported file formats for RAG ingestion
- */
+
 export enum FileType {
   PDF = 'pdf',
   DOCX = 'docx',
@@ -151,7 +150,9 @@ export class FileProcessor {
    */
   private static async extractDOCX(buffer: Buffer): Promise<string> {
     try {
-      console.log(`[DEBUG] Buffer size being passed to mammoth: ${buffer.length} bytes`);
+      console.log(
+        `[DEBUG] Buffer size being passed to mammoth: ${buffer.length} bytes`
+      );
 
       const result = await mammoth.extractRawText({ buffer });
       return result.value.trim();
@@ -162,8 +163,6 @@ export class FileProcessor {
           '❌ DOCX Processing Error: The file is likely a .doc file, corrupted, or not a valid .docx ZIP archive.'
         );
         throw new Error(
-
-
           'Invalid file format. Please ensure the file is a modern .docx document and not an old .doc file.'
         );
       }
@@ -214,9 +213,7 @@ export class FileProcessor {
     }
   }
 
-  /**
-   * List uploaded files from UploadThing
-   */
+ 
   static async listFiles(): Promise<any[]> {
     try {
       const files = await this.utapi.listFiles();

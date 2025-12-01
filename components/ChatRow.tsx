@@ -1,3 +1,4 @@
+// /media/deep/D18/Projects/agent_langgraph/components/ChatRow.tsx
 import { Doc, Id } from '@/convex/_generated/dataModel';
 import { useQuery } from 'convex/react';
 import { useRouter } from 'next/navigation';

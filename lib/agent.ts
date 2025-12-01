@@ -1,3 +1,4 @@
+// /media/deep/D18/Projects/agent_langgraph/lib/agent.ts
 import {
   AIMessage,
   BaseMessage,
@@ -18,9 +19,10 @@ import { Generation } from '@langchain/core/outputs';
 
 // ✅ MCP imports (replacing wxflows)
 import { createMCPToolClient } from './mcp/adapter';
+import { Agent } from 'http';
 
 export const trimmer = trimMessages({
-  maxTokens: 10,
+  maxTokens: 8, // <-- keep last 8 messages as short-term memory
   strategy: 'last',
   tokenCounter: (msgs) => msgs.length,
   includeSystem: true,
@@ -161,7 +163,6 @@ export function flattenMessageContent(content: MessageContent): string {
 export const promptCache = new InMemoryCache();
 
 /**
- * Core agent logic - now with dynamic system message from MCP tools!
  */
 export async function runAgent(state: any) {
   console.log("\n--- Executing 'runAgent' Node ---");
@@ -170,7 +171,6 @@ export async function runAgent(state: any) {
   const model = await initialiseModel();
   const llmKey = 'gemini-2.5-flash';
 
-  // ✅ System message is generated dynamically with current MCP tools!
   const systemContent = getSystemMessage();
   console.log('📋 System Message:', systemContent);
 
@@ -187,8 +187,13 @@ export async function runAgent(state: any) {
   const cached = await promptCache.lookup(llmKey, promptKey);
   if (cached) {
     console.log('⚡ Gemini cache hit');
+    const cachedMsg = new AIMessage({ content: cached[0].text });
+
+    // append to state so future runs see this message
+    state.messages = [...(state.messages || []), cachedMsg];
+
     return {
-      messages: [new AIMessage({ content: cached[0].text })],
+      messages: state.messages,
     };
   }
 
@@ -206,7 +211,10 @@ export async function runAgent(state: any) {
   // Update cache
   await promptCache.update(llmKey, promptKey, generation);
 
-  return { messages: [response] };
+  // Append model response to conversation state so it's available next call
+  state.messages = [...(state.messages || []), response];
+
+  return { messages: state.messages };
 }
 
 /**

@@ -26,6 +26,7 @@ This guide will help you migrate from wxflows to MCP (Model Context Protocol) se
 
 ```bash
 npm install @modelcontextprotocol/sdk zod
+<!-- /media/deep/D18/Projects/agent_langgraph/README.md -->
 ```
 
 ### 2. Update Your package.json
@@ -482,6 +483,31 @@ Use this checklist to track your migration progress:
 - [ ] Document custom servers for your team
 
 ## Next Steps
+
+### 6.1 Conclusion
+
+Project Summary:
+
+This project migrated a LangGraph-based agent from the wxflows toolchain to an MCP (Model Context Protocol) server architecture. The goal was to replace tightly coupled tool integrations with a pluggable MCP client and server model, making tools easier to manage, test, and extend.
+
+Key Achievements:
+
+- Successfully scaffolded a minimal MCP client and configuration system that can discover and manage MCP servers.
+- Updated the agent workflow to initialize MCP tools lazily and bind discovered tools into LangGraph's `toolNode` pattern.
+- Added example server scaffolding and a RAG (retrieval-augmented generation) integration path for file-backed tool usage.
+- Improved observability by adding structured logging points and clear troubleshooting steps in the README.
+
+Challenges and Solutions:
+
+- Challenge: Converting from a monolithic wxflows integration to a pluggable MCP architecture introduced bootstrapping order and initialization race conditions.
+  - Solution: Implemented an `ensureMCPInitialized()` pattern that lazily initializes the MCP client before any workflow execution.
+
+- Challenge: Tool schema and input expectations vary across servers (GraphQL vs RPC, different variable shapes).
+  - Solution: Added explicit system prompt guidance and per-tool usage examples in the README; recommend documenting each custom server's schema and validating requests at the MCP server boundary.
+
+- Challenge: Streaming and event handling differences (model streaming tokens vs tool call events) caused mismatches between agent output and the SSE frontend.
+  - Solution: Normalized event handling in the API route to treat model chunks as strings and emit token events, and send full tool outputs on tool end events.
+
 
 After successful migration:
 

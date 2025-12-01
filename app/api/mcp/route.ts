@@ -1,9 +1,4 @@
-// app/api/mcp/route.ts
-// Simple HTTP JSON-RPC transport for MCP (no SDK dependencies)
 
-/**
- * POST - Handle JSON-RPC requests
- */
 export async function POST(req: Request) {
   try {
     const body = await req.json();
@@ -82,9 +77,6 @@ export async function POST(req: Request) {
   }
 }
 
-/**
- * Get tools list
- */
 function getToolsList() {
   return [
     {

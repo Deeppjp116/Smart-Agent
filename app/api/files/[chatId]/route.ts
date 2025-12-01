@@ -2,6 +2,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getThreadFiles, clearThreadFiles } from '@/lib/rag/ragLanggraph';
 import { auth } from '@clerk/nextjs/server';
+import { FileProcessor } from '@/lib/rag/fileProcessor';
+import { VectorStoreManager } from '@/lib/rag/vectorStore';
 
 /**
  * GET /api/files/:chatId
@@ -9,7 +11,7 @@ import { auth } from '@clerk/nextjs/server';
  */
 export async function GET(
   request: NextRequest,
-  { params }: { params: { chatId: string } }
+  { params }: { params: Promise<{ chatId: string }> }
 ) {
   try {
     // ✅ Authenticate user
@@ -21,7 +23,8 @@ export async function GET(
       );
     }
 
-    const chatId = params.chatId;
+    // ✅ Await params in Next.js 15
+    const { chatId } = await params;
 
     if (!chatId) {
       return NextResponse.json(
@@ -56,7 +59,7 @@ export async function GET(
  */
 export async function DELETE(
   request: NextRequest,
-  { params }: { params: { chatId: string } }
+  { params }: { params: Promise<{ chatId: string }> }
 ) {
   try {
     // ✅ Authenticate user
@@ -68,7 +71,8 @@ export async function DELETE(
       );
     }
 
-    const chatId = params.chatId;
+    // ✅ Await params in Next.js 15
+    const { chatId } = await params;
 
     if (!chatId) {
       return NextResponse.json(
@@ -77,14 +81,24 @@ export async function DELETE(
       );
     }
 
+    const url = new URL(request.url);
+    const fileName = url.searchParams.get('file'); // new
+
     console.log(`🗑️ Deleting files for chat ${chatId} (user: ${userId})`);
 
-    await clearThreadFiles(chatId);
+    if (fileName) {
+      console.log(`🗑️ Deleting file ${fileName} for chat ${chatId}`);
+      // delete file from UploadThing
+      await FileProcessor.deleteFile(fileName);
+      // delete vectors/documents associated with this file in Chroma
+      await VectorStoreManager.deleteDocumentsByFileName(chatId, fileName);
+    } else {
+      await clearThreadFiles(chatId);
+      // remove whole collection or all vectors for this chat
+      await VectorStoreManager.deleteCollectionForChat(chatId);
+    }
 
-    return NextResponse.json({
-      success: true,
-      message: 'All files deleted successfully',
-    });
+    return NextResponse.json({ success: true, message: 'Deleted' });
   } catch (error) {
     console.error('❌ Delete files error:', error);
     return NextResponse.json(

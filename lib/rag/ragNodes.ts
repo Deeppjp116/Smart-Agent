@@ -1,3 +1,4 @@
+// /media/deep/D18/Projects/agent_langgraph/lib/rag/ragNodes.ts
 import { AIMessage, SystemMessage } from '@langchain/core/messages';
 import {
   ChatPromptTemplate,
@@ -100,7 +101,6 @@ export async function ragAgentNode(
     );
   }
 
-  // Update cache
   const generation = [{ text: responseText, generationInfo: {} }];
   await promptCache.update(llmKey, promptKey, generation);
 
@@ -178,3 +178,25 @@ export function shouldRetrieveContext(state: RAGState): string {
   console.log("Decision: Simple query -> skip to 'agent'");
   return 'agent';
 }
+
+/**
+ * Handle file deletion
+ */
+export const handleDeleteFile = async (fileName: string) => {
+  if (!currentChatId) return;
+
+  try {
+    const response = await fetch(
+      `/api/files/${currentChatId}?file=${encodeURIComponent(fileName)}`,
+      { method: 'DELETE' }
+    );
+
+    const data = await response.json();
+
+    if (data.success) {
+      await fetchFiles();
+    }
+  } catch (err) {
+    console.error('Failed to delete files:', err);
+  }
+};
